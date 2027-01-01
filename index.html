@@ -126,7 +126,7 @@ main{width:100%;padding:38px clamp(28px,4vw,56px) 48px}h1{font-size:1.75rem}#top
 #ed:empty::before{content:attr(data-ph);color:var(--soft)}
 #ed h3{font-size:1.2em;margin:20px 0 6px;color:var(--deep)}#ed h3:first-child{margin-top:0}#ed p{margin:0 0 6px}#ed ul,#ed ol{padding-left:22px;margin:0 0 8px}#ed ul{list-style:"–  "}
 #ed b,#ed strong{-webkit-text-stroke:.5px}
-#ed u{text-decoration:underline transparent;background:linear-gradient(transparent 12%,color-mix(in srgb,var(--blue) 32%,transparent) 12% 90%,transparent 90%);padding:0 2px}#ed img{max-width:100%;height:auto;display:block;margin:12px 0}
+#ed u{text-decoration:underline;text-decoration-color:transparent;background:linear-gradient(transparent 12%,color-mix(in srgb,var(--blue) 32%,transparent) 12% 90%,transparent 90%);padding:0 2px}#ed img{max-width:100%;height:auto;display:block;margin:12px 0}
 .foot{display:flex;gap:4px;justify-content:space-between;margin:0 -11px}
 .big{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));border-block:1px solid var(--line);margin-bottom:32px}
 .big div{padding:13px 0 12px}.big div+div{border-left:1px solid var(--faint);padding-left:clamp(14px,3vw,30px)}.big b{display:block;font-size:clamp(1.7rem,4vw,2.2rem);line-height:1.1}.big div:first-child b{color:var(--deep)}.big span{font-size:.88rem;color:var(--soft)}
@@ -187,6 +187,7 @@ dialog{--x:var(--dh);--y:var(--dv);--b:var(--sheet)}
 .sw .own{display:flex;align-items:center;gap:8px;font-size:.88rem;color:var(--soft)}.sw .own input{position:static;opacity:1;width:44px;height:36px;padding:0;background:none;border:0;-webkit-appearance:auto;appearance:auto}
 #toast{color:var(--paper)}#toast button{color:var(--paper);text-decoration:underline;text-underline-offset:4px;text-decoration-thickness:1px}
 /* 노트: 강조 색, 체크 목록, 표, 양식 */
+.bar [aria-pressed=true] em{box-shadow:0 2px 0 var(--paper),0 3.5px 0 var(--deep)}
 #ed u.h2,.bar [data-f=u2] em{background:color-mix(in srgb,#8A4F58 26%,transparent)}#ed u.h3,.bar [data-f=u3] em{background:color-mix(in srgb,#98886F 36%,transparent)}.bar [data-f=u2] em,.bar [data-f=u3] em{padding:0 3px}
 #ed ul.todo{list-style:none;padding-left:0}#ed ul.todo>li{position:relative;padding-left:28px;min-height:1.65em}#ed ul.todo>li::before{content:"";position:absolute;left:3px;top:.38em;width:14px;height:14px;border:1px solid var(--deep);cursor:pointer}#ed ul.todo>li.on{color:var(--soft)}#ed ul.todo>li.on::after{content:"";position:absolute;left:8px;top:.4em;width:5px;height:10px;border:solid var(--deep);border-width:0 1.5px 1.5px 0;transform:rotate(40deg);pointer-events:none}
 #ed table{width:100%;table-layout:fixed;border-collapse:collapse;margin:10px 0 14px}#ed td{border:1px solid color-mix(in srgb,var(--deep) 45%,var(--line));padding:6px 8px;vertical-align:top;line-height:1.5}#ed tr:first-child td{background:var(--shade) 0 0/96px 96px}#ed td p{margin:0}
@@ -978,7 +979,7 @@ function fmt(k) {
   const x = (c, v) => document.execCommand(c, false, v), here = q => { const a = getSelection().anchorNode, e = (a?.nodeType === 1 ? a : a?.parentElement)?.closest(q); return e && ed.contains(e) ? e : null; };
   if (k === 'tbl') return tableMenu(ed, here('td'));
   if (k === 'h') { const a = getSelection().anchorNode, on = (a?.nodeType === 1 ? a : a?.parentElement)?.closest('h3'); x('formatBlock', on ? '<p>' : '<h3>'); }
-  else if (k[0] === 'u' && k !== 'ul' && k !== 'undo') paint(ed, { u: '', u2: 'h2', u3: 'h3' }[k], x, here);
+  else if (k[0] === 'u' && k !== 'ul' && k !== 'undo') paint(ed, PEN[k], x);
   else if (k === 'ck' || k === 'ul' && here('ul.todo')) {
     const l = here('ul,ol');
     if (l?.nodeName === 'UL') l.classList.contains('todo') === (k === 'ck') && k === 'ck' ? x('insertUnorderedList') : k === 'ck' ? l.className = 'todo' : l.removeAttribute('class');
@@ -987,18 +988,68 @@ function fmt(k) {
   }
   else x({ b: 'bold', ul: 'insertUnorderedList', ol: 'insertOrderedList', undo: 'undo', redo: 'redo' }[k]);
   if (['ul', 'ol', 'ck'].includes(k)) calm();
-  touch();
+  touch(); penBar();
 }
-/* 강조는 <u>로 넣고 색은 class로 나눈다. 글자를 고르지 않았으면 다음에 쓰는 글자부터 적용한다 */
-let paintNext = null;
-function paint(ed, c, x, here) {
-  const sel = getSelection(), texts = () => { const g = sel.getRangeAt(0), w = document.createTreeWalker(ed, 4), a = []; while (w.nextNode()) { const n = w.currentNode; if (!g.intersectsNode(n) || n === g.endContainer && g.endOffset === 0 || n === g.startContainer && g.startOffset === n.length || !n.data) continue; a.push(n); } return a; };
-  if (sel.isCollapsed) { const u = here('u'); x('underline'); paintNext = u ? null : c; return; }
-  const us = texts().map(n => n.parentElement.closest('#ed u')), all = us.length && us.every(Boolean);
-  if (all) x('underline');
-  if (all && us.every(u => u.className === c)) return;
-  x('underline');
-  for (const n of texts()) { const u = n.parentElement.closest('#ed u'); if (u) c ? u.className = c : u.removeAttribute('class'); }
+/* 강조는 <u>로 넣고 색은 class로 나눈다.
+   글자를 고르지 않아도 된다: 강조된 글자에서는 이어진 강조 전체를, 그 밖에는 커서가 놓인 단어를 대상으로 한다.
+   pend: 다음에 쓰는 글자에 적용할 색(false는 강조를 끝낸 상태), live: 강조된 글자를 쓰고 있는 중 */
+let pend = null, pendAt = null, live = false;
+const PEN = { u: '', u2: 'h2', u3: 'h3' }, uOf = n => n.parentElement?.closest('#ed u') || null, inkOf = n => uOf(n)?.className ?? null;
+const inked = ed => { const g = getSelection().getRangeAt(0), w = document.createTreeWalker(ed, 4), a = []; while (w.nextNode()) { const n = w.currentNode; if (!n.data.trim() && !uOf(n) || !g.intersectsNode(n) || n === g.endContainer && g.endOffset === 0 || n === g.startContainer && g.startOffset === n.length) continue; a.push(n); } return a; };
+/* 커서가 놓인 줄의 글자를 이어 붙여, 커서 앞뒤의 강조나 단어의 범위를 찾는다 */
+function inkAt(ed) {
+  const sel = getSelection(), a = sel.anchorNode, B = 'li,td,p,h3,div', block = (a.nodeType === 1 ? a : a.parentElement).closest(B), w = document.createTreeWalker(block, 5), l = []; let t = '', at = 0;
+  const to = document.createRange(); to.setStart(block, 0); to.setEnd(a, sel.anchorOffset);
+  while (w.nextNode()) {
+    const n = w.currentNode, x = n.nodeType === 3; if (!x && !/^(BR|IMG)$/.test(n.nodeName) || n.parentElement.closest(B) !== block) continue;
+    if (n === a) at = t.length + sel.anchorOffset; else if (to.intersectsNode(n) && to.comparePoint(n.parentNode, [...n.parentNode.childNodes].indexOf(n) + 1) <= 0) at = t.length + (x ? n.length : 1);
+    l.push({ n, o: t.length, e: t.length + (x ? n.length : 1), c: x ? inkOf(n) : null }); t += x ? n.data : '\n';
+  }
+  const near = [at - 1, at].filter(i => i >= 0 && i < t.length).map(i => ({ i, sp: /\s/.test(t[i]), c: l.find(p => i < p.e).c })), word = near.filter(x => !x.sp);
+  const k = word.find(x => x.c !== null) || word[0] || near.find(x => x.c !== null); if (!k) return null;
+  let s = k.i, e = k.i + 1;
+  if (k.c !== null) { let i = l.findIndex(p => k.i < p.e), j = i; while (l[i - 1]?.c === k.c) i--; while (l[j + 1]?.c === k.c) j++; s = l[i].o; e = l[j].e; }
+  else { while (s && !/\s/.test(t[s - 1])) s--; while (e < t.length && !/\s/.test(t[e])) e++; }
+  return { c: k.c, s, e, at, block, text: l.filter(p => p.n.nodeType === 3) };
+}
+function inkSpan(block, s, e) {
+  const w = document.createTreeWalker(block, 5), B = 'li,td,p,h3,div', g = document.createRange(); let o = 0, a = null, z = null;
+  while (w.nextNode()) { const n = w.currentNode, x = n.nodeType === 3; if (!x && !/^(BR|IMG)$/.test(n.nodeName) || n.parentElement.closest(B) !== block) continue; const len = x ? n.length : 1; if (x && !a && s >= o && (s < o + len || s === e && s <= o + len)) a = [n, s - o]; if (x && e > o && e <= o + len || x && s === e && a) { z = [n, e - o]; break; } o += len; }
+  if (!a || !z) return false; g.setStart(...a); g.setEnd(...(s === e ? a : z)); const sel = getSelection(); sel.removeAllRanges(); sel.addRange(g); return true;
+}
+/* 고른 글자의 절반 이상이 강조되어 있으면 그 색으로 본다. 조금 넓게 골라도 취소할 수 있다 */
+function inkNow(ed) {
+  const sel = getSelection(); if (!sel.rangeCount || !ed.contains(sel.anchorNode) || sel.anchorNode === ed && sel.isCollapsed) return null;
+  if (sel.isCollapsed) return pend !== null ? (pend === false ? null : pend) : inkAt(ed)?.c ?? null;
+  const g = sel.getRangeAt(0), n = {}; let all = 0;
+  for (const t of inked(ed)) { const k = t.data.slice(t === g.startContainer ? g.startOffset : 0, t === g.endContainer ? g.endOffset : undefined).replace(/\s/g, '').length, c = inkOf(t); all += k; if (c !== null) n[c] = (n[c] || 0) + k; }
+  return Object.keys(n).find(c => n[c] && n[c] * 2 >= all) ?? null;
+}
+function paint(ed, c, x) {
+  const sel = getSelection(), keep = (a, z) => { pend = a; pendAt = a === null ? null : [sel.anchorNode, sel.anchorOffset]; live = !!z; };
+  const turn = on => { for (let i = 0; i < 3; i++) { const l = inked(ed); if (on ? l.every(uOf) : !l.some(uOf)) break; x('underline'); } };
+  /* 색이 없는 이웃 강조와 합쳐지지 않도록 잠시 표시해 둔다 */
+  const fill = () => {
+    turn(false); for (const u of ed.querySelectorAll('u:not([class])')) u.className = 'tmp';
+    turn(true); for (const n of inked(ed)) { const u = uOf(n); if (u) c ? u.className = c : u.removeAttribute('class'); }
+    for (const u of ed.querySelectorAll('u.tmp')) u.removeAttribute('class');
+  };
+  if (!sel.isCollapsed) { inkNow(ed) === c ? turn(false) : fill(); return keep(null); }
+  const k = sel.anchorNode === ed ? null : inkAt(ed);
+  if (typeof pend === 'string') { if (pend !== c) return keep(c); x('underline'); return keep(null); }
+  if (pend === false && k?.c === c) { x('underline'); return keep(null, true); }
+  if (live && k?.c === c) { x('underline'); return keep(false); }
+  if (!k) { if (!document.queryCommandState('underline')) x('underline'); return keep(c); }
+  if (!inkSpan(k.block, k.s, k.e)) return; k.c === c ? turn(false) : fill();
+  inkSpan(k.block, k.at, k.at); if (k.at === k.e && document.queryCommandState('underline')) x('underline'); keep(null);
+}
+function penBar() { const ed = $('#ed'), c = ed?.isContentEditable ? inkNow(ed) : null; for (const k in PEN) $(`.bar [data-f=${k}]`)?.setAttribute('aria-pressed', c === PEN[k]); }
+document.addEventListener('selectionchange', () => { const s = getSelection(); if (pend !== null && (s.anchorNode !== pendAt[0] || s.anchorOffset !== pendAt[1])) pend = null; penBar(); });
+document.addEventListener('pointerdown', e => { if (e.target.closest?.('#ed')) { pend = null; live = false; } });
+document.addEventListener('keydown', e => { if (/^(Arrow|Home|End|Page)/.test(e.key)) live = false; });
+function inkTyped(e) {
+  const a = getSelection().anchorNode, u = (a?.nodeType === 1 ? a : a?.parentElement)?.closest('#ed u');
+  if (u && !u.className && pend) u.className = pend; pend = null; if (/^insert(Text|Comp|FromComp|Repl)/.test(e.inputType)) live = !!u; else if (e.inputType === 'insertParagraph') live = false;
 }
 /* 표: 내용이 있는 문단 뒤에 넣고, 표 뒤에는 항상 이어서 쓸 줄을 둔다 */
 const roomy = ed => { if (ed.lastElementChild?.nodeName === 'TABLE') ed.insertAdjacentHTML('beforeend', '<p><br></p>'); };
@@ -1352,7 +1403,7 @@ document.addEventListener('change', e => {
   else if (t.id === 'n-course') touch();
   else if (t.dataset.r === 's') { const n = t.closest('.rx').querySelector('[data-r=e]'); if (n && !n.value && t.value) { const m = mins(t.value) + 75; if (m < 1440) n.value = p2(Math.floor(m / 60)) + ':' + p2(m % 60); } }
 });
-document.addEventListener('input', e => { const t = e.target; if (t.id === 'q') { ui.q = t.value; noteList(); if (ui.q.trim()) searchAll(); } else if (t.id === 'tok') ui.tok = t.value; else if (t.id === 'ed' || ['n-title', 'n-week'].includes(t.id)) { if (paintNext !== null && t.id === 'ed') { const a = getSelection().anchorNode, u = (a?.nodeType === 1 ? a : a?.parentElement)?.closest('#ed u'); if (u && !u.className && paintNext) u.className = paintNext; paintNext = null; } if (e.inputType === 'insertParagraph') calm(); touch(); } });
+document.addEventListener('input', e => { const t = e.target; if (t.id === 'q') { ui.q = t.value; noteList(); if (ui.q.trim()) searchAll(); } else if (t.id === 'tok') ui.tok = t.value; else if (t.id === 'ed' || ['n-title', 'n-week'].includes(t.id)) { if (t.id === 'ed') inkTyped(e); if (e.inputType === 'insertParagraph') calm(); touch(); penBar(); } });
 document.addEventListener('submit', e => { if (e.target.closest('#dlg')) { e.preventDefault(); submit(); } });
 document.addEventListener('paste', e => {
   if (!e.target.closest?.('#ed')) return; e.preventDefault();
