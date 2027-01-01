@@ -993,12 +993,12 @@ function fmt(k) {
 }
 /* 강조는 <u>로 넣고 색은 class로 나눈다. 굵게도 같은 방식으로 다루며 색은 ''로 둔다.
    글자를 고르지 않아도 된다: 이미 적용된 글자에서는 이어진 전체를, 그 밖에는 커서가 놓인 단어를 대상으로 한다.
-   pend: 다음에 쓰는 글자에 적용할 색(false는 강조를 끝낸 상태), live: 강조된 글자를 쓰고 있는 중 */
-const INK = { u: { q: '#ed u', x: 'underline', pend: null, at: null, live: false }, b: { q: '#ed b,#ed strong', x: 'bold', pend: null, at: null, live: false } }, INKS = [INK.u, INK.b];
+   이어 쓰는 글자에는 번지지 않는다. on: 단추를 눌러 켠 색(다시 누를 때까지 쓰는 글자에 적용), off: 방금 끈 상태, at: 켠 뒤의 커서 위치 */
+const INK = { u: { q: '#ed u', x: 'underline', on: null, off: false, at: 0 }, b: { q: '#ed b,#ed strong', x: 'bold', on: null, off: false, at: 0 } }, INKS = [INK.u, INK.b];
 const PEN = { u: '', u2: 'h2', u3: 'h3' }, uOf = (n, K) => n.parentElement?.closest(K.q) || null, inkOf = (n, K) => { const u = uOf(n, K); return u && (K === INK.u ? u.className : ''); };
 const inked = (ed, K) => { const g = getSelection().getRangeAt(0), w = document.createTreeWalker(ed, 4), a = []; while (w.nextNode()) { const n = w.currentNode; if (!n.data.trim() && !uOf(n, K) || !g.intersectsNode(n) || n === g.endContainer && g.endOffset === 0 || n === g.startContainer && g.startOffset === n.length) continue; a.push(n); } return a; };
 /* 커서가 놓인 줄의 글자를 이어 붙여, 커서 앞뒤의 강조나 단어의 범위를 찾는다 */
-function inkAt(ed, K) {
+function inkLine(K) {
   const sel = getSelection(), a = sel.anchorNode, B = 'li,td,p,h3,div', block = (a.nodeType === 1 ? a : a.parentElement).closest(B), w = document.createTreeWalker(block, 5), l = []; let t = '', at = 0;
   const to = document.createRange(); to.setStart(block, 0); to.setEnd(a, sel.anchorOffset);
   while (w.nextNode()) {
@@ -1006,7 +1006,10 @@ function inkAt(ed, K) {
     if (n === a) at = t.length + sel.anchorOffset; else if (to.intersectsNode(n) && to.comparePoint(n.parentNode, [...n.parentNode.childNodes].indexOf(n) + 1) <= 0) at = t.length + (x ? n.length : 1);
     l.push({ n, o: t.length, e: t.length + (x ? n.length : 1), c: x ? inkOf(n, K) : null }); t += x ? n.data : '\n';
   }
-  const near = [at - 1, at].filter(i => i >= 0 && i < t.length).map(i => ({ i, sp: /\s/.test(t[i]), c: l.find(p => i < p.e).c })), word = near.filter(x => !x.sp);
+  return { l, t, at, block, c: i => l.find(p => i >= p.o && i < p.e)?.c ?? null };
+}
+function inkAt(K) {
+  const { l, t, at, block, c } = inkLine(K), near = [at - 1, at].filter(i => i >= 0 && i < t.length).map(i => ({ i, sp: /\s/.test(t[i]), c: c(i) })), word = near.filter(x => !x.sp);
   const k = word.find(x => x.c !== null) || word[0] || near.find(x => x.c !== null); if (!k) return null;
   let s = k.i, e = k.i + 1;
   if (k.c !== null) { let i = l.findIndex(p => k.i < p.e), j = i; while (l[i - 1]?.c === k.c) i--; while (l[j + 1]?.c === k.c) j++; s = l[i].o; e = l[j].e; }
@@ -1021,13 +1024,13 @@ function inkSpan(block, s, e) {
 /* 고른 글자의 절반 이상이 강조되어 있으면 그 색으로 본다. 조금 넓게 골라도 취소할 수 있다 */
 function inkNow(ed, K) {
   const sel = getSelection(); if (!sel.rangeCount || !ed.contains(sel.anchorNode) || sel.anchorNode === ed && sel.isCollapsed) return null;
-  if (sel.isCollapsed) return K.pend !== null ? (K.pend === false ? null : K.pend) : inkAt(ed, K)?.c ?? null;
+  if (sel.isCollapsed) return K.on ?? (K.off ? null : inkAt(K)?.c ?? null);
   const g = sel.getRangeAt(0), n = {}; let all = 0;
   for (const t of inked(ed, K)) { const k = t.data.slice(t === g.startContainer ? g.startOffset : 0, t === g.endContainer ? g.endOffset : undefined).replace(/\s/g, '').length, c = inkOf(t, K); all += k; if (c !== null) n[c] = (n[c] || 0) + k; }
   return Object.keys(n).find(c => n[c] && n[c] * 2 >= all) ?? null;
 }
 function paint(ed, c, K) {
-  const sel = getSelection(), x = () => document.execCommand(K.x), keep = (a, z) => { K.pend = a; K.at = a === null ? null : [sel.anchorNode, sel.anchorOffset]; K.live = !!z; };
+  const sel = getSelection(), x = () => document.execCommand(K.x), keep = (on, off = false) => { K.on = on; K.off = off; inkSettle(); };
   const turn = on => { for (let i = 0; i < 3; i++) { const l = inked(ed, K); if (on ? l.every(n => uOf(n, K)) : !l.some(n => uOf(n, K))) break; x(); } };
   /* 색이 없는 이웃 강조와 합쳐지지 않도록 잠시 표시해 둔다 */
   const fill = () => {
@@ -1037,27 +1040,44 @@ function paint(ed, c, K) {
     for (const u of ed.querySelectorAll('u.tmp')) u.removeAttribute('class');
   };
   if (!sel.isCollapsed) { inkNow(ed, K) === c ? turn(false) : fill(); return keep(null); }
-  const k = sel.anchorNode === ed ? null : inkAt(ed, K);
-  if (typeof K.pend === 'string') { if (K.pend !== c) return keep(c); x(); return keep(null); }
-  if (K.pend === false && k?.c === c) { x(); return keep(null, true); }
-  if (K.live && k?.c === c) { x(); return keep(false); }
-  if (!k) { if (!document.queryCommandState(K.x)) x(); return keep(c); }
+  const k = sel.anchorNode === ed ? null : inkAt(K);
+  if (K.on === c) return keep(null, true);
+  if (K.off && k?.c === c) { inkReset(); return keep(c); }
+  if (!k || K.on !== null && k.c === null) return keep(c);
+  const on = K.on === null ? null : c;
   if (!inkSpan(k.block, k.s, k.e)) return; k.c === c ? turn(false) : fill();
-  inkSpan(k.block, k.at, k.at); if (k.at === k.e && document.queryCommandState(K.x)) x(); keep(null);
+  inkSpan(k.block, k.at, k.at); keep(on);
 }
+/* 다음에 쓰는 글자의 서식을 맞춘다. 한글은 낱자를 지우고 다시 넣으며 서식이 되살아나므로 지울 때마다 확인한다 */
+const inkPos = ed => { const s = getSelection(), g = document.createRange(); g.setStart(ed, 0); g.setEnd(s.anchorNode, s.anchorOffset); return g.toString().length; };
+function inkSettle() {
+  const ed = $('#ed'), s = getSelection(); if (!ed?.isContentEditable || !s.rangeCount || !s.isCollapsed || s.anchorNode === ed || !ed.contains(s.anchorNode)) return;
+  for (const K of INKS) { const st = document.queryCommandState(K.x); if (K.on !== null) { K.at = inkPos(ed); if (!st) document.execCommand(K.x); } else if (st) { const l = inkLine(K); if (l.c(l.at) === null) document.execCommand(K.x); } }
+}
+const inkReset = () => { const s = getSelection(), n = s.anchorNode, o = s.anchorOffset; s.removeAllRanges(); s.collapse(n, o); };
+const inkStop = () => { for (const K of INKS) { K.on = null; K.off = false; } };
 function penBar() {
   const ed = $('#ed'), on = ed?.isContentEditable, c = on ? inkNow(ed, INK.u) : null, set = (k, v) => $(`.bar [data-f=${k}]`)?.setAttribute('aria-pressed', v);
   for (const k in PEN) set(k, c === PEN[k]); set('b', !!on && inkNow(ed, INK.b) !== null);
 }
-document.addEventListener('selectionchange', () => { const s = getSelection(); for (const K of INKS) if (K.pend !== null && (s.anchorNode !== K.at[0] || s.anchorOffset !== K.at[1])) K.pend = null; penBar(); });
-document.addEventListener('pointerdown', e => { if (e.target.closest?.('#ed')) for (const K of INKS) { K.pend = null; K.live = false; } });
-document.addEventListener('keydown', e => { if (/^(Arrow|Home|End|Page)/.test(e.key)) for (const K of INKS) K.live = false; });
+let composing = false;
+document.addEventListener('compositionstart', () => { composing = true; }); document.addEventListener('compositionend', () => { composing = false; });
+document.addEventListener('selectionchange', () => {
+  const s = getSelection(), ed = $('#ed'); if (!ed?.contains(s.anchorNode)) return penBar();
+  if (INKS.some(K => K.on !== null && K.at !== inkPos(ed))) inkStop(); if (!composing) inkSettle(); penBar();
+});
+document.addEventListener('pointerdown', e => { if (e.target.closest?.('#ed')) inkStop(); });
+document.addEventListener('keydown', e => { if (/^(Arrow|Home|End|Page)/.test(e.key)) inkStop(); });
+/* 서식이 적용된 글자를 모두 지우면 편집기가 서식을 기억해 두므로 커서를 다시 놓아 없앤다 */
+document.addEventListener('beforeinput', e => { const ed = $('#ed'); if (e.target === ed && /^delete/.test(e.inputType)) for (const K of INKS) K.del = K.on === null && inkNow(ed, K) !== null; });
 function inkTyped(e) {
-  const a = getSelection().anchorNode, p = a?.nodeType === 1 ? a : a?.parentElement;
-  for (const K of INKS) {
-    const u = p?.closest(K.q); if (K === INK.u && u && !u.className && K.pend) u.className = K.pend;
-    K.pend = null; if (/^insert(Text|Comp|FromComp|Repl)/.test(e.inputType)) K.live = !!u; else if (e.inputType === 'insertParagraph') K.live = false;
-  }
+  if (/^format/.test(e.inputType)) return; if (e.inputType === 'insertParagraph') return inkStop();
+  const ed = $('#ed'), a = getSelection().anchorNode, p = a?.nodeType === 1 ? a : a?.parentElement, u = p?.closest('#ed u');
+  if (u && !u.className && INK.u.on) u.className = INK.u.on;
+  for (const K of INKS) { K.off = false; if (K.on !== null && ed.contains(a)) K.at = inkPos(ed); }
+  const s = getSelection();
+  for (const K of INKS) { if (K.del && !composing && s.isCollapsed && a !== ed && ed.contains(a)) { const l = inkLine(K); if (l.c(l.at - 1) === null && l.c(l.at) === null) inkReset(); } K.del = false; }
+  if (!composing) inkSettle();
 }
 /* 표: 내용이 있는 문단 뒤에 넣고, 표 뒤에는 항상 이어서 쓸 줄을 둔다 */
 const roomy = ed => { if (ed.lastElementChild?.nodeName === 'TABLE') ed.insertAdjacentHTML('beforeend', '<p><br></p>'); };
