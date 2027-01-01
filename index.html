@@ -75,7 +75,7 @@ main{width:100%;padding:38px clamp(28px,4vw,56px) 48px}h1{font-size:1.75rem}#top
 .sec{margin-bottom:26px}.sec>header{display:flex;align-items:center;justify-content:space-between;gap:8px;border-bottom:1px solid var(--line);min-height:40px}
 .row{display:flex;align-items:center;gap:12px;width:100%;min-height:50px;padding:7px 0;border-bottom:1px solid var(--faint)}.row:last-child{border-bottom-color:transparent}
 .row>.m{flex:1;display:block;text-align:left;line-height:1.4}.row small,.sm{font-size:.84rem;color:var(--soft);display:block;line-height:1.45}
-.row small{margin-top:2px}.row .r{white-space:nowrap;font-size:.9rem;color:var(--deep);text-align:right;line-height:1.4}.row .now{color:var(--wine)}
+.row small{margin-top:2px}.row .mm{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.row .r{white-space:nowrap;font-size:.9rem;color:var(--deep);text-align:right;line-height:1.4}.row .now{color:var(--wine)}
 .tick{flex:none;width:44px;height:44px;margin:-6px -14px -6px -13px;display:grid;place-items:center}
 .tick svg{width:15px;height:15px;fill:none;stroke:var(--blue);stroke-width:1}.tick .k{stroke:var(--deep);stroke-width:1.4}
 .done .m,.done .r{color:var(--soft)}
@@ -595,9 +595,9 @@ const sec = (t, acts, body, x = '') => `<section class="sec" ${x}><header><h2>${
 const msg = t => `<p class="msg">${t}</p>`;
 const ST = ['예정', '진행 중', '제출함'];
 function taskRow(t) {
-  const w = owner(t), o = w?.id === R.id ? null : w, s = num(t.status), g = t.due ? gap(t.due) : 9;
+  const w = owner(t), o = w?.id === R.id ? null : w, s = num(t.status), g = t.due ? gap(t.due) : 9, memo = (t.memo || '').split('\n').map(x => x.trim()).find(Boolean);
   return `<div class="row ${s === 2 ? 'done' : ''}"><button class="tick s${s}" data-a="tick" data-id="${E(t.id)}" aria-label="상태: ${ST[s]}. 눌러서 바꾸기"><svg viewBox="0 0 18 18"><path d="${Pencil.rough('M2 2L16 2L16 16L2 16z')}"/>${s ? `<path class="k" d="${s === 2 ? 'M4.500 9.500l3 3.200L14 5' : 'M4 14L14 4'}"/>` : ''}</svg></button>
-<button class="m" data-a="edit" data-k="task" data-id="${E(t.id)}">${E(t.title)}<small>${o ? dot(o) + E(o.name) + ', ' : ''}${ST[s]}</small></button>
+<button class="m" data-a="edit" data-k="task" data-id="${E(t.id)}">${E(t.title)}<small>${o ? dot(o) + E(o.name) + ', ' : ''}${ST[s]}</small>${memo ? `<small class="mm">${E(memo)}</small>` : ''}</button>
 <span class="r">${t.due ? `<span class="${s < 2 && g <= 1 ? 'now' : ''}">${s === 2 ? '' : dd(t.due)}</span><small>${md(t.due)}${t.time ? ' ' + E(t.time) : ''}</small>` : ''}</span></div>`;
 }
 function eventRow(e) {
