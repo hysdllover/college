@@ -186,6 +186,10 @@ dialog{--x:var(--dh);--y:var(--dv);--b:var(--sheet)}
 .sw i{opacity:1;box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--ink) 22%,transparent)}.sw label{position:relative;padding:5px}.sw input:checked+i{outline:0}.sw label:has(:checked){background:var(--dh) repeat-x -40px 0/420px 7px,var(--dh) repeat-x -130px bottom/420px 7px,var(--dv) repeat-y 0 0/7px 420px,var(--dv) repeat-y right -60px/7px 420px}.sw label:has(:focus-visible){outline:1px solid var(--deep)}
 .sw .own{display:flex;align-items:center;gap:8px;font-size:.88rem;color:var(--soft)}.sw .own input{position:static;opacity:1;width:44px;height:36px;padding:0;background:none;border:0;-webkit-appearance:auto;appearance:auto}
 #toast{color:var(--paper)}#toast button{color:var(--paper);text-decoration:underline;text-underline-offset:4px;text-decoration-thickness:1px}
+/* 강의 정보와 바로가기 */
+.inf{display:grid;grid-template-columns:48px minmax(0,1fr);gap:0 8px;padding:5px 0;align-items:baseline}.inf>span{font-size:.88rem;color:var(--soft)}.inf>div{display:flex;flex-wrap:wrap;gap:0 18px;align-items:center}.inf>div>span{padding:6px 0}.inf p{flex:1 0 100%;display:flex;justify-content:space-between;gap:14px;padding:6px 0}.inf p span:last-child{white-space:nowrap;color:var(--deep);font-size:.9rem}
+.lk{display:inline-flex;align-items:center;min-height:44px;color:var(--deep);text-decoration:underline;text-decoration-color:var(--line);text-decoration-thickness:1px;text-underline-offset:5px}.lks{display:flex;flex-wrap:wrap;gap:0 20px}
+@media(hover:hover){.lk:hover{text-decoration-color:var(--deep)}}
 /* 출결 */
 .cl{display:flex;align-items:center;gap:8px}.cl .hl{flex:1}.cl.off .hl,.cl.off .hl span{color:var(--soft)}.cl.off .hl>span:nth-child(2),.row.done:has(.mk.off)>.m{text-decoration:line-through;text-decoration-thickness:1px;text-decoration-color:var(--blue)}
 .mk{flex:none;min-width:52px;min-height:44px;text-align:center;font-size:.9rem;color:var(--soft)}.mk.ok,.mk.late{color:var(--deep)}.mk.no,.ats .now{color:var(--wine)}.mk.ok,.mk.late,.mk.no{background:var(--stroke);background-position:center calc(100% - 6px);background-size:34px 8px}
@@ -334,11 +338,13 @@ const coursesOf = t => all('course').filter(c => c.term === t).sort(by(c => c.na
 const col = c => COLORS.includes(c?.color) ? c.color : COLORS[0];
 const owner = d => one('course', d.course) || one('club', d.club);
 const dot = c => c ? `<i class="c" style="--c:${col(c)}"></i>` : '';
+const semKey = () => { const n = new Date(), m = n.getMonth() + 1, y = n.getFullYear(); return m < 3 ? (y - 1) * 10 + 3 : y * 10 + (m < 7 ? 0 : m < 9 ? 1 : 2); };
+const past = t => !!t && (t.end ? t.end < today() : termKey(t) < semKey());
 const nowTerm = () => {
   const ts = terms(); if (!ts.length) return null;
-  const n = new Date(), m = n.getMonth() + 1, y = n.getFullYear(), t = today();
+  const t = today();
   const inside = ts.find(x => x.start && x.end && x.start <= t && t <= x.end); if (inside) return inside;
-  const k = m < 3 ? (y - 1) * 10 + 3 : y * 10 + (m < 7 ? 0 : m < 9 ? 1 : 2);
+  const k = semKey();
   return ts.find(x => termKey(x) === k) || ts.find(x => termKey(x) > k) || ts.at(-1);
 };
 const weekOf = (t, s) => { if (!t?.start || !s) return ''; const w = Math.floor((toDate(s) - toDate(t.start)) / 6048e5) + 1; return w > 0 && w < 30 ? w : ''; };
@@ -538,7 +544,7 @@ async function sendPhotos() {
 }
 /* 어디에도 쓰지 않는 사진은 올린 지 7일 뒤에 지운다. 하루에 한 번 확인한다 */
 async function sweep() {
-  const used = new Set(D.main.get('home')?.blocks?.map(b => b.photo)); for (const [k, r] of M) if (listOf(k) === 'bodies' && r.d?.html) for (const m of r.d.html.matchAll(/\/_blob\/([\w-]+)/g)) used.add(m[1]);
+  const used = new Set(allBlocks().map(b => b.photo)); for (const [k, r] of M) if (listOf(k) === 'bodies' && r.d?.html) for (const m of r.d.html.matchAll(/\/_blob\/([\w-]+)/g)) used.add(m[1]);
   const all = pics();
   for (const p of all) {
     if (used.has(p.id) || Date.now() - p.t < 6048e5 || p.g === conf.gist) continue;
@@ -667,8 +673,15 @@ const ddCell = x => `<button class="dd" data-a="edit" data-k="${x.d.kind}" data-
    블록을 새로 만들려면 BK에 항목을 하나 더하면 됩니다. n: 이름, d: 설명, f: 내용, min: 가장 작은 크기, many: 여러 개 추가 가능 */
 const TINTS = ['', 'theme', ...COLORS], SIZES = [['S', '작게'], ['M', '보통'], ['L', '넓게']];
 const HOME = [['dday', 'L'], ['today', 'M'], ['table', 'M']].map(([type, size]) => ({ id: 'd-' + type, type, size, color: '' }));
-const blocks = () => (D.main.get('home')?.blocks || HOME).filter(b => b && BK[b.type] && okId(b.id)).map(b => ({ ...b, size: /^[SML]$/.test(b.size) ? b.size : 'M' }));
-const saveBlocks = a => put({ id: 'home', kind: 'home', blocks: a });
+/* 아이폰의 배치는 home-phone, 나머지 기기의 배치는 home에 저장한다. 아이폰에서 아직 고치지 않았으면 home을 쓴다 */
+const PHONE = Math.min(screen.width, screen.height) < 600, HOMES = ['home', 'home-phone'];
+const allBlocks = () => HOMES.flatMap(id => D.main.get(id)?.blocks || []).filter(Boolean);
+const blocks = () => ((PHONE && D.main.get('home-phone')?.blocks) || D.main.get('home')?.blocks || HOME).filter(b => b && BK[b.type] && okId(b.id)).map(b => ({ ...b, size: /^[SML]$/.test(b.size) ? b.size : 'M' }));
+function saveBlocks(a) {
+  /* 나머지 기기에서 처음 고칠 때 그때까지의 배치를 아이폰 몫으로 남긴다. 아이폰에서 먼저 고친 것이 있으면 그쪽이 이기도록 예전 시각을 쓴다 */
+  if (!PHONE && !M.get('main/home-phone')) { const d = { id: 'home-phone', kind: 'home', blocks: clone(D.main.get('home')?.blocks || HOME) }; D.main.set(d.id, d); M.set('main/home-phone', { t: M.get('main/home')?.t || 1, d, s: 0 }); keep('main/home-phone'); }
+  return put({ id: PHONE ? 'home-phone' : 'home', kind: 'home', blocks: a });
+}
 const line = (l, t, sub, x, right = '', hot) => `<button class="hl${hot ? ' hot' : ''}" ${x}><span>${l}</span><span>${E(t)}${sub ? `<small>${E(sub)}</small>` : ''}</span><span>${right}</span></button>`;
 const edA = (k, d) => `data-a="edit" data-k="${k}" data-id="${E(d.id)}"`, tag = (d, k) => [owner(d)?.name, k].filter(Boolean).join(', ');
 const short = x => { const d = toDate(x); return `${d.getMonth() + 1}/${d.getDate()}`; };
@@ -700,6 +713,7 @@ const BK = {
   gpa: { n: '학점', d: '누적 평점과 취득 학점', f: () => { const a = calc(all('course')), q = num(settings().total); return `<h2>누적 평점</h2><button class="gp" data-a="go" data-to="grades"><b>${a.gpa}</b><small>취득 ${a.earned}${q ? ` / ${q}` : ''}학점</small>${q ? `<i style="--w:${Math.min(100, a.earned / q * 100).toFixed(1)}%"></i>` : ''}</button>`; } },
   notes: { n: '최근 노트', d: '최근에 쓴 노트 5개', f: () => `<h2>최근 노트</h2>${all('note').sort(noteSort).slice(0, 5).map(n => line(n.date ? short(n.date) : '', n.title || '제목 없는 노트', owner(n)?.name, `data-a="go" data-to="n-${E(n.id)}"`)).join('') || msg('작성한 노트가 없습니다.')}` },
   memo: { n: '메모', d: '문구나 다짐을 적는 칸', many: 1, f: b => `${b.title ? `<h2>${E(b.title)}</h2>` : ''}<button class="memo" data-a="bset" data-id="${E(b.id)}">${E(b.text) || '<span class="sm">눌러서 내용을 적어 주세요.</span>'}</button>` },
+  links: { n: '바로가기', d: '자주 쓰는 주소를 모아 두는 칸', many: 1, f: b => `<h2>${E(b.title) || '바로가기'}</h2>${links(b.links) ? `<div class="lks">${links(b.links)}</div>` : `<button class="msg" data-a="bset" data-id="${E(b.id)}">눌러서 주소를 추가해 주세요.</button>`}` },
   photo: { n: '사진', d: '좋아하는 사진 한 장', many: 1, f: b => okId(b.photo) ? `<img data-b="${b.photo}" alt="${E(b.title)}">` : `<button class="msg" data-a="bphoto" data-id="${E(b.id)}">눌러서 사진을 골라 주세요.</button>` }
 };
 /* 블록 높이를 일정한 칸 단위로 맞춘다 */
@@ -775,7 +789,7 @@ ${sec('테마', '', `<div class="row"><span class="m">테마 색상과 종이 �
 ${sec('글꼴', '', `<div class="row"><span class="m">글꼴<small>${font ? E(font) : '그리운 묘은흘림 Light. 다른 글꼴로 바꾸려면 파일(ttf, otf, woff2)을 올려 주세요.'} 글꼴은 기기마다 따로 올립니다.</small></span>${font ? btn('fontoff', '기본으로', '', 't') : ''}${btn('font', '파일 선택')}</div>
 <div class="row"><span class="m">글자 크기</span><select data-c="scale" id="scale" style="width:130px" aria-label="글자 크기">${[['0.86', '더 작게'], ['0.94', '작게'], ['1', '보통'], ['1.08', '조금 크게'], ['1.18', '크게']].map(([v, t]) => `<option value="${v}"${String(s.scale || .94) === v ? ' selected' : ''}>${t}</option>`).join('')}</select></div>`)}
 ${sec('디데이', btn('new', '디데이 추가', 'data-k="dday"', 't'), all('dday').map(ddInfo).sort(by(x => x.date)).map(x => `<button class="row" data-a="edit" data-k="dday" data-id="${E(x.d.id)}"><span class="m">${E(x.d.title)}<small>${md(x.date)}</small></span><span class="r">${x.t}</span></button>`).join('') || msg('등록한 디데이가 없습니다.'))}
-${sec('학기', btn('new', '학기 추가', 'data-k="term"', 't'), terms().map(t => `<button class="row" data-a="edit" data-k="term" data-id="${E(t.id)}"><span class="m">${E(termName(t))}<small>${t.start ? `${md(t.start)}${t.end ? ` ~ ${md(t.end)}` : ' 개강'}` : '개강일을 입력하면 주차가 자동으로 계산됩니다.'}</small></span></button>`).join('') || msg('등록한 학기가 없습니다.'))}
+${sec('학기', btn('new', '학기 추가', 'data-k="term"', 't'), terms().map(t => `<button class="row" data-a="edit" data-k="term" data-id="${E(t.id)}"><span class="m">${E(termName(t))}<small>${t.start ? `${md(t.start)}${t.end ? ` ~ ${md(t.end)}` : ' 개강'}` : '개강일을 입력하면 주차가 자동으로 계산됩니다.'}</small></span></button>`).join('') || msg('등록한 학기가 없습니다.')) + (terms().length ? `<div class="row" style="margin-top:-26px;margin-bottom:26px"><span class="m">지난 학기 강의<small>과제와 노트의 강의 선택 목록에 적용됩니다.</small></span><select data-c="old" id="old" style="width:130px" aria-label="지난 학기 강의"><option value="">숨기기</option><option value="1"${s.old ? ' selected' : ''}>표시하기</option></select></div>` : '')}
 ${sec('백업', '', `<div class="row"><span class="m">내보내기<small>노트와 사진을 모두 담습니다. 토큰은 담지 않습니다.</small></span>${btn('export', 'JSON 저장')}</div><div class="row"><span class="m">불러오기<small>백업 파일에 있는 항목을 현재 데이터에 합칩니다.</small></span>${btn('import', '파일 선택')}</div>`)}
 </div>`;
   }
@@ -792,6 +806,7 @@ function courseDetail(c) {
   return `${btn('go', '‹ 강의 목록', 'data-to="courses"', 't back')}
 <div style="margin-bottom:20px"><div style="display:flex;gap:10px;align-items:start;justify-content:space-between"><h1 style="font-size:1.4rem">${dot(c)}${E(c.name)}</h1>${btn('edit', '강의 수정', `data-k="course" data-id="${id}"`, 't')}</div>
 <p class="sm">${E([c.prof, c.cat, num(c.credits) + '학점', c.grade && '성적 ' + c.grade].filter(Boolean).join(', '))}</p><p class="sm">${E(slotText(c))}</p>${c.memo ? `<p style="white-space:pre-wrap;margin-top:8px">${E(c.memo)}</p>` : ''}</div>
+${infoSec(c)}
 ${attSec(c)}
 ${sec(`노트 ${ns.length}개`, btn('newnote', '노트 쓰기', `data-course="${id}"`, 't'), ns.map(noteRow).join('') || msg('작성한 노트가 없습니다.'))}
 ${sec('과제', btn('new', '과제 추가', `data-k="task" data-course="${id}"`, 't'), ts.map(taskRow).join('') || msg('등록한 과제가 없습니다.'))}
@@ -808,9 +823,22 @@ ${sec('할 일', btn('new', '할 일 추가', `data-k="task" ${a}`, 't'), f('tas
 ${sec('활동 기록', btn('new', '기록 추가', `data-k="log" ${a}`, 't'), logs.map(l => `<button class="row" data-a="edit" data-k="log" data-id="${E(l.id)}"><span class="m">${E(l.title)}<small style="white-space:pre-wrap">${E(l.text)}</small></span><span class="r"><small>${md(l.date)}</small></span></button>`).join('') || msg('작성한 기록이 없습니다.'))}
 ${sec('회비', btn('new', '회비 추가', `data-k="fee" ${a}`, 't'), (fees.map(x => `<button class="row" data-a="edit" data-k="fee" data-id="${E(x.id)}"><span class="m">${E(x.title)}<small>${md(x.date)}</small></span><span class="r">${won(x.amount)}<small class="${x.paid ? '' : 'now'}">${x.paid ? '납부함' : '납부 전'}</small></span></button>`).join('') || msg('등록한 회비가 없습니다.')) + (owe ? `<p class="sm" style="padding-top:8px">납부할 회비는 ${won(owe)}입니다.</p>` : ''))}`;
 }
+/* 입력한 주소는 http와 https만 연다 */
+function href(u) { u = String(u ?? '').trim(); if (!u) return ''; try { const x = new URL(/^[a-z][a-z\d+.-]*:/i.test(u) && !/^[^/:]+:\d/.test(u) ? u : 'https://' + u); return /^https?:$/.test(x.protocol) && x.hostname.includes('.') ? x.href : ''; } catch { return ''; } }
+const links = a => (Array.isArray(a) ? a : []).filter(l => href(l?.url)).map(l => `<a class="lk" href="${E(href(l.url))}" target="_blank" rel="noopener noreferrer">${E(l.name || new URL(href(l.url)).hostname.replace(/^www\./, ''))}</a>`).join('');
+const MAIL = /^[^\s@?&]+@[^\s@?&]+\.[^\s@?&]+$/, BOOK = [['', '구매 전'], ['buy', '구매'], ['rent', '대여']];
+function infoSec(c) {
+  const row = (l, h) => h ? `<div class="inf"><span>${l}</span><div>${h}</div></div>` : '', t = x => x ? `<span>${E(x)}</span>` : '';
+  const h = row('교수', [MAIL.test(c.email) ? `<a class="lk" href="mailto:${E(c.email)}">${E(c.email)}</a>` : t(c.email), t(c.office), t(c.hours)].join(''))
+    + row('링크', links(c.links))
+    + row('교재', (c.books || []).map(b => `<p><span>${E(b.name)}</span><span>${E([(BOOK.find(x => x[0] === b.st) || BOOK[0])[1], b.price && num(b.price).toLocaleString('ko-KR') + '원'].filter(Boolean).join(', '))}</span></p>`).join(''))
+    + row('후기', [t([c.hard && '난이도 ' + c.hard, c.load && '과제량 ' + c.load].filter(Boolean).join(', ')), t(c.review)].join(''));
+  return sec('강의 정보', btn('edit', '입력', `data-k="info" data-id="${E(c.id)}"`, 't'), h || msg('교수 연락처, 링크, 교재를 입력해 주세요.'));
+}
 const ownerOpts = v => {
   const o = c => `<option value="${E(c.id)}"${c.id === v ? ' selected' : ''}>${E(c.name)}</option>`, ks = all('club').sort(by(c => c.name));
-  return terms().reverse().map(t => { const x = coursesOf(t.id); return x.length ? `<optgroup label="${E(termName(t))}">${x.map(o).join('')}</optgroup>` : ''; }).join('') + (ks.length ? `<optgroup label="동아리">${ks.map(o).join('')}</optgroup>` : '');
+  const now = nowTerm()?.id, old = settings().old;
+  return terms().reverse().map(t => { const x = coursesOf(t.id).filter(c => old || t.id === now || !past(t) || c.id === v); return x.length ? `<optgroup label="${E(termName(t))}">${x.map(o).join('')}</optgroup>` : ''; }).join('') + (ks.length ? `<optgroup label="동아리">${ks.map(o).join('')}</optgroup>` : '');
 };
 
 /* ───────── 노트 ───────── */
@@ -838,7 +866,7 @@ function noteList() {
   $('#nl').innerHTML = a.map(noteRow).join('') || msg(q ? '검색 결과가 없습니다.' : '작성한 노트가 없습니다.');
 }
 function noteMeta(n) {
-  for (const [i, k] of [['#n-title', 'title'], ['#n-week', 'week'], ['#n-date', 'date'], ['#n-course', 'course']]) { const e = $(i); if (e && document.activeElement !== e && !cur.dirty) e.value = n[k] ?? ''; }
+  for (const [i, k] of [['#n-title', 'title'], ['#n-week', 'week'], ['#n-date', 'date'], ['#n-course', 'course']]) { const e = $(i); if (e && document.activeElement !== e && !cur.dirty) { if (k === 'course') e.innerHTML = `<option value="">강의 없음</option>${ownerOpts(n.course)}`; e.value = n[k] ?? ''; } }
 }
 function openNote(n) {
   if (cur) closeNote(cur.id);
@@ -929,6 +957,7 @@ function searchAll() {
 
 /* ───────── 입력 창 ───────── */
 const own = d => ({ k: 'owner', l: '강의 또는 동아리', t: 'owner', v: d.course || d.club || '' });
+const LINKS = { k: 'links', l: '링크 (이름, 주소)', t: 'rows', add: '링크 추가', c: [{ k: 'name', p: '이름', w: '90px' }, { k: 'url', t: 'url', p: '주소', w: '190px' }] };
 const FORM = {
   term: d => ['학기', [{ k: 'year', l: '연도', t: 'number', h: 1, req: 1, def: new Date().getFullYear() }, { k: 'sem', l: '학기', t: 'select', h: 1, o: SEMS.map((s, i) => [i, s]) }, { k: 'start', l: '개강일', t: 'date', h: 1 }, { k: 'end', l: '종강일', t: 'date', h: 1 }]],
   course: d => ['강의', [{ k: 'name', l: '강의명', req: 1 }, { k: 'prof', l: '교수', h: 1 }, { k: 'credits', l: '학점', t: 'number', h: 1, def: 3, step: .5 }, { k: 'cat', l: '이수 구분', t: 'select', h: 1, o: [['', '선택 안 함'], ...[...new Set([...reqs().map(r => r.name), d.cat].filter(Boolean))].map(n => [n, n])] }, { k: 'term', l: '학기', t: 'select', h: 1, o: terms().map(t => [t.id, termName(t)]) },
@@ -936,12 +965,15 @@ const FORM = {
     { k: 'abs', l: '결석 허용 횟수', t: 'number', h: 1 }, { k: 'late', l: '결석 1회로 치는 지각 횟수', t: 'number', h: 1 },
     { k: 'color', l: '색', t: 'color' }, { k: 'weights', l: '평가 비율 (항목, 비율 %, 받은 점수)', t: 'rows', add: '항목 추가', c: [{ k: 'name', p: '중간고사', a: '항목', w: '120px' }, { k: 'pct', t: 'number', p: '비율', w: '64px' }, { k: 'score', t: 'number', p: '점수', w: '64px' }] },
     { k: 'memo', l: '메모', t: 'area' }, { k: 'retake', l: '재수강 등의 이유로 평점 계산에서 제외', t: 'check' }]],
+  info: d => ['강의 정보', [{ k: 'email', l: '교수 이메일', t: 'email' }, { k: 'office', l: '연구실', h: 1 }, { k: 'hours', l: '면담 시간', h: 1, p: '화 14:00~15:00' }, LINKS,
+    { k: 'books', l: '교재 (이름, 상태, 가격)', t: 'rows', add: '교재 추가', c: [{ k: 'name', p: '교재 이름', w: '120px' }, { k: 'st', t: 'select', a: '상태', o: BOOK, w: '78px' }, { k: 'price', t: 'number', p: '가격', w: '76px' }] },
+    ...(past(one('term', d.term)) || d.hard || d.load || d.review ? [{ k: 'hard', l: '난이도', t: 'select', h: 1, o: [['', '선택 안 함'], ...['낮음', '보통', '높음'].map(x => [x, x])] }, { k: 'load', l: '과제량', t: 'select', h: 1, o: [['', '선택 안 함'], ...['적음', '보통', '많음'].map(x => [x, x])] }, { k: 'review', l: '한 줄 후기' }] : [])]],
   task: d => [d.club ? '할 일' : '과제', [{ k: 'title', l: '제목', req: 1 }, own(d), { k: 'due', l: '마감일', t: 'date', h: 1 }, { k: 'time', l: '마감 시각', t: 'time', h: 1 }, { k: 'status', l: '상태', t: 'select', o: ST.map((s, i) => [i, s]) }, { k: 'memo', l: '메모', t: 'area' }]],
   event: d => ['일정', [{ k: 'title', l: '제목', req: 1 }, { k: 'type', l: '종류', t: 'select', h: 1, o: ['시험', '발표', '모임', '행사', '일정'].map(x => [x, x]), def: d.club ? '모임' : '시험' }, { k: 'place', l: '장소', h: 1 }, own(d), { k: 'date', l: '날짜', t: 'date', h: 1, req: 1, def: today() }, { k: 'time', l: '시각', t: 'time', h: 1 }, { k: 'dday', l: '디데이에 표시', t: 'check' }, { k: 'memo', l: '메모', t: 'area' }]],
   theme: () => ['테마 색상', [{ k: 'main', l: '테마 색상', t: 'pick', o: [['#A0A8BD', '연한 블루그레이'], ['#7C8A9E', '블루그레이'], ['#55627F', '인디고블루'], ['#8A4F58', '버건디'], ['#7D8C82', '세이지'], ['#8A7A90', '모브'], ['#98886F', '샌드'], ['#6A6C70', '흑연']] }, { k: 'paper', l: '종이 색', t: 'pick', o: [['#F6F6F4', '흰 종이'], ['#F3EFE6', '미색 종이'], ['#ECEEF0', '회색 종이'], ['#EDF0EC', '연녹색 종이'], ['#F3ECEC', '연분홍 종이'], ['#2B2E34', '검은 종이']] }]],
   extra: d => ['보강', [{ k: 'course', l: '강의', t: 'select', req: 1, o: coursesOf(one('course', d.course)?.term || nowTerm()?.id).map(c => [c.id, c.name]) }, { k: 'date', l: '날짜', t: 'date', h: 1, req: 1, def: today() }, { k: 'room', l: '강의실', h: 1 }, { k: 's', l: '시작 시각', t: 'time', h: 1, req: 1 }, { k: 'e', l: '종료 시각', t: 'time', h: 1, req: 1 }]],
   dday: () => ['디데이', [{ k: 'title', l: '이름', req: 1 }, { k: 'date', l: '날짜', t: 'date', h: 1, req: 1, def: today() }, { k: 'mode', l: '세는 방법', t: 'select', h: 1, o: [['', '한 번'], ['year', '매년 반복'], ['count', '며칠째 세기']] }]],
-  block: d => [BK[d.type].n, [...(['memo', 'photo'].includes(d.type) ? [{ k: 'title', l: d.type === 'memo' ? '제목 (비워도 됩니다)' : '사진 설명' }] : []), ...(d.type === 'memo' ? [{ k: 'text', l: '내용', t: 'area' }] : []), ...(d.type === 'dday' ? [{ k: 'pick', l: '표시할 디데이', t: 'select', o: [['', '가까운 순서로'], ...ddays().map(x => [x.d.id, x.d.title])] }] : []), { k: 'size', l: '크기', t: 'select', o: SIZES.filter(x => !BK[d.type].min || x[0] !== 'S') }, { k: 'color', l: '바탕색', t: 'color', o: TINTS }]],
+  block: d => [BK[d.type].n, [...(['memo', 'photo', 'links'].includes(d.type) ? [{ k: 'title', l: d.type === 'photo' ? '사진 설명' : '제목 (비워도 됩니다)' }] : []), ...(d.type === 'links' ? [LINKS] : []), ...(d.type === 'memo' ? [{ k: 'text', l: '내용', t: 'area' }] : []), ...(d.type === 'dday' ? [{ k: 'pick', l: '표시할 디데이', t: 'select', o: [['', '가까운 순서로'], ...ddays().map(x => [x.d.id, x.d.title])] }] : []), { k: 'size', l: '크기', t: 'select', o: SIZES.filter(x => !BK[d.type].min || x[0] !== 'S') }, { k: 'color', l: '바탕색', t: 'color', o: TINTS }]],
   club: () => ['동아리', [{ k: 'name', l: '이름', req: 1 }, { k: 'role', l: '역할', h: 1 }, { k: 'meet', l: '정기 모임', h: 1, p: '매주 수요일 18:00' }, { k: 'color', l: '색', t: 'color' }, { k: 'memo', l: '메모', t: 'area' }]],
   log: () => ['활동 기록', [{ k: 'title', l: '제목', req: 1 }, { k: 'date', l: '날짜', t: 'date', req: 1, def: today() }, { k: 'text', l: '내용', t: 'area' }]],
   fee: () => ['회비', [{ k: 'title', l: '항목', req: 1, def: '회비' }, { k: 'amount', l: '금액 (원)', t: 'number', h: 1, req: 1 }, { k: 'date', l: '날짜', t: 'date', h: 1, req: 1, def: today() }, { k: 'paid', l: '납부함', t: 'check' }]],
@@ -963,7 +995,7 @@ function form(kind, doc, isNew) {
   doc = clone(doc);
   if (kind === 'event') doc.dday ||= false;
   const [t, fs] = FORM[kind](doc); F = { kind, doc: clone(doc), isNew, fs };
-  $('#dlg').innerHTML = `<form method="dialog" novalidate><h2 id="dlgt">${['settings', 'block', 'theme'].includes(kind) ? t : isNew ? t + ' 추가' : t + ' 수정'}</h2>${fs.map(f => field(f, doc)).join('')}<p class="err" id="ferr" role="alert"></p><div class="end">${!isNew && !['settings', 'block', 'theme'].includes(kind) ? btn('fdel', '삭제', 'type="button"', 'b d') : ''}${btn('fclose', '취소', 'type="button"')}<button class="b f" type="submit">저장</button></div></form>`;
+  $('#dlg').innerHTML = `<form method="dialog" novalidate><h2 id="dlgt">${['settings', 'block', 'theme', 'info'].includes(kind) ? t : isNew ? t + ' 추가' : t + ' 수정'}</h2>${fs.map(f => field(f, doc)).join('')}<p class="err" id="ferr" role="alert"></p><div class="end">${!isNew && !['settings', 'block', 'theme', 'info'].includes(kind) ? btn('fdel', '삭제', 'type="button"', 'b d') : ''}${btn('fclose', '취소', 'type="button"')}<button class="b f" type="submit">저장</button></div></form>`;
   if (!$('#dlg').open) $('#dlg').showModal();
   if (isNew && matchMedia('(hover:hover)').matches) $('#dlg input')?.focus(); else $('#dlg').scrollTop = 0;
 }
@@ -987,6 +1019,8 @@ function submit() {
     o.slots = o.slots.filter(s => s.s || s.e || s.room); o.weights = o.weights.filter(w => w.name || w.pct);
     if (o.slots.some(s => !s.s || !s.e || mins(s.e) <= mins(s.s))) return bad('시작 시각과 종료 시각을 확인해 주세요.', 'slots');
   }
+  if (o.links && F.fs.includes(LINKS)) { o.links = o.links.filter(l => l.name || l.url); if (o.links.some(l => !href(l.url))) return bad('링크의 주소를 확인해 주세요.', 'links'); }
+  if (F.kind === 'info') { o.books = o.books.filter(b => b.name || b.price); if (o.books.some(b => !b.name)) return bad('교재 이름을 입력해 주세요.', 'books'); }
   if (F.kind === 'extra' && mins(o.e) <= mins(o.s)) return bad('종료 시각이 시작 시각보다 빠릅니다.', 'e');
   if (F.kind === 'term') { if (o.start && o.end && o.end < o.start) return bad('종강일이 개강일보다 빠릅니다.', 'end'); if (terms().some(t => t.id !== o.id && termKey(t) === termKey(o))) return bad('이미 등록한 학기입니다.', 'year'); }
   if (F.kind === 'settings') {
@@ -1044,14 +1078,14 @@ async function save(name, data, ok) {
   const a = Object.assign(document.createElement('a'), { href: URL.createObjectURL(f), download: name }); a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 60000); toast(ok);
 }
 async function backup() {
-  saveNote(); const docs = Object.values(D).flatMap(m => [...m.values()]), bodies = {}, photos = {}, ids = new Set(blocks().map(b => b.photo).filter(okId)); let lost = 0;
+  saveNote(); const docs = Object.values(D).flatMap(m => [...m.values()]), bodies = {}, photos = {}, ids = new Set([...blocks(), ...allBlocks()].map(b => b.photo).filter(okId)); let lost = 0;
   for (const n of all('note')) { bodies[n.id] = html(n.id); for (const m of html(n.id).matchAll(/\/_blob\/([\w-]+)/g)) ids.add(m[1]); }
   for (const id of ids) { const b = await photoBlob(id).catch(() => null); b ? photos[id] = await to64(b) : lost++; }
   await save(`campus-backup-${today()}.json`, JSON.stringify({ app: 'campus', v: 1, docs, bodies, photos }, null, 1), lost ? `백업했습니다. 불러오지 못한 사진 ${lost}장은 빠졌습니다.` : '백업 파일을 저장했습니다.');
 }
 async function restoreFile(file) {
   if (!file) return; let j; try { j = JSON.parse(await file.text()); } catch {}
-  const docs = j?.app === 'campus' && Array.isArray(j.docs) ? j.docs.filter(d => d && LIST[d.kind] && okId(d.id) && (!['settings', 'home'].includes(d.kind) || d.id === d.kind)) : [];
+  const docs = j?.app === 'campus' && Array.isArray(j.docs) ? j.docs.filter(d => d && LIST[d.kind] && okId(d.id) && (d.kind !== 'settings' || d.id === 'settings') && (d.kind !== 'home' || HOMES.includes(d.id))) : [];
   if (!docs.length) return toast('이 페이지에서 만든 백업 파일이 아닙니다.');
   if (!await ask(`백업 파일의 항목 ${docs.length}개를 불러옵니다. 같은 항목은 백업 내용으로 바뀝니다.`, '불러오기')) return;
   for (const [id, x] of Object.entries(j.photos || {})) if (okId(id) && typeof x === 'string') try { await keepPhoto(id, from64(x), !M.get('pics/' + id)?.d); } catch {}
@@ -1101,7 +1135,7 @@ const ACT = {
   term: e => { ui.term = e.dataset.id; go('courses'); },
   quick: e => { const t = put({ kind: 'term', year: e.dataset.y, sem: e.dataset.s, start: '', end: '' }); ui.term = t.id; go('courses'); },
   new: e => { const { k, course, club } = e.dataset, d = { kind: k }; if (course) d.course = course; if (club) d.club = club; if (k === 'course') { d.term = ui.term || nowTerm()?.id; d.color = COLORS[coursesOf(d.term).length % COLORS.length]; } if (k === 'club') d.color = COLORS[all('club').length % COLORS.length]; form(k, d, true); },
-  edit: e => { const { k, id } = e.dataset, d = k === 'settings' ? settings() : one(k, id); if (d) form(k, d); },
+  edit: e => { const { k, id } = e.dataset, d = k === 'settings' ? settings() : one(k === 'info' ? 'course' : k, id); if (d) form(k, d); },
   tick: e => { const t = one('task', e.dataset.id); if (t) put({ ...t, status: (num(t.status) + 1) % 3 }); },
   mark: e => {
     const { id, c, day, s, e: end } = e.dataset, x = one('extra', id) || one('att', id), now = x?.st || '', st = gap(day) > 0 ? (now ? '' : 'off') : ATS[(ATS.indexOf(now) + 1) % ATS.length];
@@ -1125,6 +1159,7 @@ document.addEventListener('change', e => {
   if (c === 'grade') { const x = one('course', t.dataset.id); t.blur(); if (x) put({ ...x, grade: t.value }); }
   else if (c === 'taskof') { ui.taskOf = t.value; t.blur(); render(); }
   else if (c === 'noteof') { ui.noteOf = t.value; noteList(); }
+  else if (c === 'old') { t.blur(); put({ ...settings(), old: !!t.value }); }
   else if (c === 'scale') { t.blur(); put({ ...settings(), scale: num(t.value) }); look(); }
   else if (t.id === 'pic') { const b = t.dataset.b; delete t.dataset.b; b ? blockPhoto(t.files[0], b) : addPhoto(t.files[0]); t.value = ''; }
   else if (t.id === 'fnt') { setFont(t.files[0]); t.value = ''; }
